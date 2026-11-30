@@ -4,8 +4,9 @@ const THEME_KEY = 'studyhub_theme';
 const DEFAULT_EBOOK_EXAMS = ['SSC', 'Railways', 'UPPBPB', 'IB', 'RPF', 'Others'];
 const DEFAULT_EBOOK_LANGUAGES = ['English', 'Hindi'];
 const DEFAULT_EBOOK_SUBJECTS = ['Maths', 'Reasoning', 'English', 'General Awareness', 'Current Affairs', 'Computer', 'Others'];
+const DEFAULT_EBOOK_YEARS = ['2026', '2025', '2024', '2023', '2022', 'Earlier'];
 
-let data = { categories: {}, ebooks: [], notes: [], driveFolders: [], exams: DEFAULT_EBOOK_EXAMS.slice(), languages: DEFAULT_EBOOK_LANGUAGES.slice(), subjects: DEFAULT_EBOOK_SUBJECTS.slice() };
+let data = { categories: {}, ebooks: [], notes: [], driveFolders: [], exams: DEFAULT_EBOOK_EXAMS.slice(), languages: DEFAULT_EBOOK_LANGUAGES.slice(), subjects: DEFAULT_EBOOK_SUBJECTS.slice(), years: DEFAULT_EBOOK_YEARS.slice() };
 let mockTests = [];
 let topicTests = [];
 let qidCounter = 0;
@@ -22,6 +23,7 @@ function cloneState() {
     exams: data.exams || DEFAULT_EBOOK_EXAMS,
     languages: data.languages || DEFAULT_EBOOK_LANGUAGES,
     subjects: data.subjects || DEFAULT_EBOOK_SUBJECTS,
+    years: data.years || DEFAULT_EBOOK_YEARS,
     mockTests,
     topicTests
   };
@@ -36,7 +38,8 @@ function applyState(d) {
     driveFolders: d.driveFolders || [],
     exams: normalizeNameList(d.exams, DEFAULT_EBOOK_EXAMS),
     languages: normalizeNameList(d.languages, DEFAULT_EBOOK_LANGUAGES),
-    subjects: normalizeNameList(d.subjects, DEFAULT_EBOOK_SUBJECTS)
+    subjects: normalizeNameList(d.subjects, DEFAULT_EBOOK_SUBJECTS),
+    years: normalizeNameList(d.years, DEFAULT_EBOOK_YEARS)
   };
   mockTests = Array.isArray(d.mockTests) ? d.mockTests : [];
   topicTests = Array.isArray(d.topicTests) ? d.topicTests : [];
@@ -88,6 +91,7 @@ async function loadData() {
   data.exams = normalizeNameList(data.exams, DEFAULT_EBOOK_EXAMS);
   data.languages = normalizeNameList(data.languages, DEFAULT_EBOOK_LANGUAGES);
   data.subjects = normalizeNameList(data.subjects, DEFAULT_EBOOK_SUBJECTS);
+  data.years = normalizeNameList(data.years, DEFAULT_EBOOK_YEARS);
   if (normalizeQuestionTypes()) saveData();
   syncIds();
 }
@@ -1392,6 +1396,7 @@ function filterQBQuestions(val) {
 let _ebookCategory = 'All';
 let _ebookLanguage = 'All';
 let _ebookSubject = 'All';
+let _ebookYear = 'All';
 let _ebookView = 'ebook';
 let _selectedEbookIdx = -1;
 
@@ -1439,10 +1444,16 @@ function getEbookSubjects() {
   return data.subjects;
 }
 
+function getEbookYears() {
+  if (!Array.isArray(data.years)) data.years = normalizeNameList(data.years, DEFAULT_EBOOK_YEARS);
+  return data.years;
+}
+
 function ebookFallback(type) {
-  const values = type === 'exam' ? getEbookExams() : type === 'subject' ? getEbookSubjects() : getEbookLanguages();
+  const values = ebookCollectionValues(type);
   if ((type === 'exam' || type === 'subject') && values.includes('Others')) return 'Others';
-  return values[0] || (type === 'exam' ? DEFAULT_EBOOK_EXAMS[0] : type === 'subject' ? DEFAULT_EBOOK_SUBJECTS[0] : DEFAULT_EBOOK_LANGUAGES[0]);
+  if (type === 'year' && values.includes('Earlier')) return 'Earlier';
+  return values[0] || (type === 'exam' ? DEFAULT_EBOOK_EXAMS[0] : type === 'subject' ? DEFAULT_EBOOK_SUBJECTS[0] : type === 'year' ? DEFAULT_EBOOK_YEARS[0] : DEFAULT_EBOOK_LANGUAGES[0]);
 }
 
 function ebookCategory(ebook) {
@@ -1463,21 +1474,37 @@ function ebookSubject(ebook) {
   return subjects.includes(value) ? value : ebookFallback('subject');
 }
 
+function ebookYear(ebook) {
+  const years = getEbookYears();
+  const value = String((ebook && ebook.year) || '').trim();
+  return years.includes(value) ? value : ebookFallback('year');
+}
+
 function ebookCollectionValues(type) {
-  return type === 'exam' ? getEbookExams() : type === 'subject' ? getEbookSubjects() : getEbookLanguages();
+  if (type === 'exam') return getEbookExams();
+  if (type === 'subject') return getEbookSubjects();
+  if (type === 'year') return getEbookYears();
+  return getEbookLanguages();
 }
 
 function ebookCollectionLabel(type) {
-  return type === 'exam' ? 'Exam' : type === 'subject' ? 'Subject' : 'Language';
+  if (type === 'exam') return 'Exam';
+  if (type === 'subject') return 'Subject';
+  if (type === 'year') return 'Year';
+  return 'Language';
 }
 
 function ebookMatchesCollection(ebook, type, name) {
-  return type === 'exam' ? ebookCategory(ebook) === name : type === 'subject' ? ebookSubject(ebook) === name : ebookLanguage(ebook) === name;
+  if (type === 'exam') return ebookCategory(ebook) === name;
+  if (type === 'subject') return ebookSubject(ebook) === name;
+  if (type === 'year') return ebookYear(ebook) === name;
+  return ebookLanguage(ebook) === name;
 }
 
 function setEbookCollectionValue(ebook, type, name) {
   if (type === 'exam') ebook.category = name;
   else if (type === 'subject') ebook.subject = name;
+  else if (type === 'year') ebook.year = name;
   else ebook.language = name;
 }
 
@@ -1486,7 +1513,7 @@ function ebookCollectionCount(type, name) {
 }
 
 function addEbookCollectionItem(type) {
-  const inputId = type === 'exam' ? 'adminExamInput' : type === 'subject' ? 'adminSubjectInput' : 'adminLanguageInput';
+  const inputId = type === 'exam' ? 'adminExamInput' : type === 'subject' ? 'adminSubjectInput' : type === 'year' ? 'adminYearInput' : 'adminLanguageInput';
   const input = document.getElementById(inputId);
   if (!input) return;
   const value = input.value.trim();
@@ -1521,6 +1548,7 @@ function editEbookCollectionItem(type, index) {
   if (type === 'exam' && _ebookCategory === oldName) _ebookCategory = newName;
   if (type === 'language' && _ebookLanguage === oldName) _ebookLanguage = newName;
   if (type === 'subject' && _ebookSubject === oldName) _ebookSubject = newName;
+  if (type === 'year' && _ebookYear === oldName) _ebookYear = newName;
   saveData();
   renderAdmin();
 }
@@ -1542,7 +1570,9 @@ function deleteEbookCollectionItem(type, index) {
     return;
   }
   const remaining = values.filter((_, i) => i !== index);
-  const fallback = (type === 'exam' || type === 'subject') && remaining.includes('Others') ? 'Others' : remaining[0];
+  const fallback = type === 'year' && remaining.includes('Earlier')
+    ? 'Earlier'
+    : (type === 'exam' || type === 'subject') && remaining.includes('Others') ? 'Others' : remaining[0];
   const message = 'Remove "' + oldName + '"?\n\nIt is used by ' + affected + ' PDF(s). They will move to "' + fallback + '".';
   if (!confirm(message)) return;
   (data.ebooks || []).forEach(ebook => {
@@ -1552,6 +1582,7 @@ function deleteEbookCollectionItem(type, index) {
   if (type === 'exam' && _ebookCategory === oldName) _ebookCategory = 'All';
   if (type === 'language' && _ebookLanguage === oldName) _ebookLanguage = 'All';
   if (type === 'subject' && _ebookSubject === oldName) _ebookSubject = 'All';
+  if (type === 'year' && _ebookYear === oldName) _ebookYear = 'All';
   saveData();
   renderAdmin();
 }
@@ -1581,6 +1612,12 @@ function ebookLanguageSelectHtml(id, selected) {
   return '<select id="' + id + '">' + values.map(value => '<option value="' + esc(value) + '"' + (value === preferred ? ' selected' : '') + '>' + esc(value) + '</option>').join('') + '</select>';
 }
 
+function ebookYearSelectHtml(id, selected) {
+  const values = getEbookYears();
+  const preferred = selected && values.includes(selected) ? selected : (values.includes('Earlier') ? 'Earlier' : values[0]);
+  return '<select id="' + id + '">' + values.map(value => '<option value="' + esc(value) + '"' + (value === preferred ? ' selected' : '') + '>' + esc(value) + '</option>').join('') + '</select>';
+}
+
 function ebookPagesText(ebook) {
   const pages = parseInt(ebook && ebook.pages, 10);
   return pages > 0 ? pages + ' Pages' : '';
@@ -1594,9 +1631,11 @@ function ebookFilterMatches(ebook) {
   const category = ebookCategory(ebook);
   const language = ebookLanguage(ebook);
   const subject = ebookSubject(ebook);
+  const year = ebookYear(ebook);
   const subjectFilter = _ebookView === 'answer-key' ? 'All' : _ebookSubject;
   return (_ebookCategory === 'All' || category === _ebookCategory) &&
     (_ebookLanguage === 'All' || language === _ebookLanguage) &&
+    (_ebookYear === 'All' || year === _ebookYear) &&
     (subjectFilter === 'All' || subject === subjectFilter);
 }
 
@@ -1618,13 +1657,17 @@ function ebookCoverHTML(ebook, type) {
 }
 
 function ebookAllFilters(type) {
-  return ['All'].concat(type === 'exam' ? getEbookExams() : type === 'subject' ? getEbookSubjects() : getEbookLanguages());
+  if (type === 'exam') return ['All'].concat(getEbookExams());
+  if (type === 'subject') return ['All'].concat(getEbookSubjects());
+  if (type === 'year') return ['All'].concat(getEbookYears());
+  return ['All'].concat(getEbookLanguages());
 }
 
 function setEbookFilter(type, value) {
   if (type === 'category' && ebookAllFilters('exam').includes(value)) _ebookCategory = value;
   if (type === 'language' && ebookAllFilters('language').includes(value)) _ebookLanguage = value;
   if (type === 'subject' && ebookAllFilters('subject').includes(value)) _ebookSubject = value;
+  if (type === 'year' && ebookAllFilters('year').includes(value)) _ebookYear = value;
   renderEbook();
 }
 
@@ -1632,6 +1675,7 @@ function clearEbookFilters() {
   _ebookCategory = 'All';
   _ebookLanguage = 'All';
   _ebookSubject = 'All';
+  _ebookYear = 'All';
   renderEbook();
 }
 
@@ -1643,7 +1687,7 @@ function ebookCardHTML(ebook, index) {
   const meta = [ebookPagesText(ebook), ebookSizeText(ebook)].filter(Boolean).join(' · ');
   const kindTag = ebookKind(ebook) === 'answer-key' ? '<span class="ebook-tag-kind">Answer Key</span>' : '';
   let html = '<article class="ebook-shop-card"><div class="ebook-cover">' + ebookCoverHTML(ebook, 'card') + '</div>';
-  html += '<div class="ebook-shop-body"><div class="ebook-card-tags">' + kindTag + '<span class="ebook-tag-subject">' + esc(ebookSubject(ebook)) + '</span><span>' + esc(ebookCategory(ebook)) + '</span><span>' + esc(ebookLanguage(ebook)) + '</span></div>';
+  html += '<div class="ebook-shop-body"><div class="ebook-card-tags">' + kindTag + '<span class="ebook-tag-subject">' + esc(ebookSubject(ebook)) + '</span><span>' + esc(ebookCategory(ebook)) + '</span><span>' + esc(ebookLanguage(ebook)) + '</span><span class="ebook-tag-year">' + esc(ebookYear(ebook)) + '</span></div>';
   html += '<h3 class="ebook-shop-title">' + esc(ebook.name) + '</h3>';
   html += '<div class="ebook-shop-meta">' + esc(meta || 'PDF e-book') + '</div>';
   html += '<button type="button" class="ebook-read-btn" onclick="openEbookModal(' + index + ')">Read more <i class="fas fa-arrow-right"></i></button></div></article>';
@@ -1677,6 +1721,7 @@ function renderEbook() {
   }
   html += '<div class="ebook-filter-block"><span class="ebook-filter-label">Exam</span><div class="ebook-filter-row">' + renderEbookFilterButtons(ebookAllFilters('exam'), _ebookCategory, 'category') + '</div></div>';
   html += '<div class="ebook-filter-block"><span class="ebook-filter-label">Language</span><div class="ebook-filter-row">' + renderEbookFilterButtons(ebookAllFilters('language'), _ebookLanguage, 'language') + '</div></div>';
+  html += '<div class="ebook-filter-block"><span class="ebook-filter-label">Year</span><div class="ebook-filter-row">' + renderEbookFilterButtons(ebookAllFilters('year'), _ebookYear, 'year') + '</div></div>';
   html += '</div>';
   const subjectScope = isAnswerKeyView ? 'All' : _ebookSubject;
   const scopeLabel = subjectScope !== 'All' ? subjectScope : _ebookCategory !== 'All' ? _ebookCategory : 'All';
@@ -1734,7 +1779,7 @@ function openEbookModal(idx) {
 
   cover.innerHTML = ebookCoverHTML(ebook, 'modal');
   const kindChip = ebookKind(ebook) === 'answer-key' ? '<span class="ebook-chip-kind">Answer Key</span>' : '';
-  chips.innerHTML = kindChip + '<span class="ebook-chip-subject">' + esc(ebookSubject(ebook)) + '</span><span>' + esc(ebookCategory(ebook)) + '</span><span>' + esc(ebookLanguage(ebook)) + '</span><span>PDF</span>';
+  chips.innerHTML = kindChip + '<span class="ebook-chip-subject">' + esc(ebookSubject(ebook)) + '</span><span>' + esc(ebookCategory(ebook)) + '</span><span>' + esc(ebookLanguage(ebook)) + '</span><span class="ebook-chip-year">' + esc(ebookYear(ebook)) + '</span><span>PDF</span>';
   title.textContent = ebook.name;
   meta.textContent = [ebookPagesText(ebook), ebookSizeText(ebook), ebook.uploaded ? 'Added ' + ebook.uploaded : ''].filter(Boolean).join(' · ');
   description.textContent = (ebook.description || '').trim();
@@ -2074,7 +2119,7 @@ async function deleteUploadedNote(id) {
 
 function renderAdminEbook(container) {
   const apiKey = localStorage.getItem('gdrive_api_key') || '';
-  let html = '<div class="admin-section"><div class="admin-section-head"><div><h3>Subjects, Exams &amp; Languages</h3><p>Control the filters and subject groups shown in the public E-Book library.</p></div></div>';
+  let html = '<div class="admin-section"><div class="admin-section-head"><div><h3>Subjects, Exams, Languages &amp; Years</h3><p>Control the filters and subject groups shown in the public E-Book and Answer Key library.</p></div></div>';
   html += '<div class="admin-split">';
 
   html += '<div class="admin-subsection">';
@@ -2095,6 +2140,12 @@ function renderAdminEbook(container) {
   html += '<div id="adminLanguageList" class="admin-option-list">' + renderEbookCollectionList('language') + '</div>';
   html += '</div>';
 
+  html += '<div class="admin-subsection">';
+  html += '<div class="admin-subsection-head"><div><h4>Years</h4><span>' + getEbookYears().length + ' configured</span></div></div>';
+  html += '<div class="admin-inline-add"><input type="text" id="adminYearInput" placeholder="Add year (e.g. 2027)"><button type="button" class="btn-secondary" id="adminAddYearBtn"><i class="fas fa-plus"></i> Add Year</button></div>';
+  html += '<div id="adminYearList" class="admin-option-list">' + renderEbookCollectionList('year') + '</div>';
+  html += '</div>';
+
   html += '</div></div>';
   html += '<div class="admin-section"><h3>Add E-Book or Answer Key</h3>';
   html += '<p style="color:var(--text2);font-size:12px;margin:-2px 0 10px;">Choose the type, upload a PDF from your device, or import from a linked Drive folder.</p>';
@@ -2104,10 +2155,11 @@ function renderAdminEbook(container) {
   html += '<div style="flex:1;min-width:135px;">' + ebookSelectHtml('ebookSubject', getEbookSubjects()) + '</div>';
   html += '<div style="flex:1;min-width:135px;">' + ebookSelectHtml('ebookCategory', getEbookExams()) + '</div>';
   html += '<div style="flex:1;min-width:110px;">' + ebookLanguageSelectHtml('ebookLanguage') + '</div>';
+  html += '<div style="flex:1;min-width:105px;">' + ebookYearSelectHtml('ebookYear') + '</div>';
   html += '<input type="number" id="ebookPages" min="1" placeholder="Pages" style="width:100px;"><input type="text" id="ebookSize" placeholder="Size (e.g. 2.02 MB)" style="flex:1;min-width:130px;"><input type="text" id="ebookCover" placeholder="Cover image URL (optional)" style="flex:2;min-width:220px;"><button class="btn-secondary" id="ebookAddFileBtn"><i class="fas fa-upload"></i> Upload PDF</button></div>';
   html += '<div class="admin-row" style="flex-wrap:wrap;gap:8px;"><input type="text" id="ebookDescription" placeholder="Short description (optional)" style="flex:1;min-width:300px;"></div></div>';
   html += '<div class="admin-section"><h3>Uploaded PDFs</h3>';
-  html += '<p style="color:var(--text2);font-size:12px;margin:-2px 0 10px;">View, edit or remove the PDFs in your library. Type, Subject, Exam and Language changes save automatically.</p>';
+  html += '<p style="color:var(--text2);font-size:12px;margin:-2px 0 10px;">View, edit or remove the PDFs in your library. Type, Subject, Exam, Language and Year changes save automatically.</p>';
   html += '<div class="admin-pdf-list">' + renderUploadedPdfRows() + '</div></div>';
   html += '<div class="admin-section"><h3>Linked Drive Folders</h3>';
   html += '<p style="color:var(--text2);font-size:12px;margin:-2px 0 10px;">Tick a PDF to add it to the library. Untick an added PDF to remove it from the library. The PDF stays in Google Drive.</p>';
@@ -2125,9 +2177,11 @@ function renderAdminEbook(container) {
   document.getElementById('adminAddSubjectBtn').addEventListener('click', () => addEbookCollectionItem('subject'));
   document.getElementById('adminAddExamBtn').addEventListener('click', () => addEbookCollectionItem('exam'));
   document.getElementById('adminAddLanguageBtn').addEventListener('click', () => addEbookCollectionItem('language'));
+  document.getElementById('adminAddYearBtn').addEventListener('click', () => addEbookCollectionItem('year'));
   document.getElementById('adminSubjectInput').addEventListener('keydown', event => { if (event.key === 'Enter') addEbookCollectionItem('subject'); });
   document.getElementById('adminExamInput').addEventListener('keydown', event => { if (event.key === 'Enter') addEbookCollectionItem('exam'); });
   document.getElementById('adminLanguageInput').addEventListener('keydown', event => { if (event.key === 'Enter') addEbookCollectionItem('language'); });
+  document.getElementById('adminYearInput').addEventListener('keydown', event => { if (event.key === 'Enter') addEbookCollectionItem('year'); });
   renderDriveFolders();
 }
 
@@ -2195,6 +2249,14 @@ function refreshEbookAdminCounts() {
     const count = ebookCollectionCount('language', name);
     countEl.textContent = count + ' PDF' + (count === 1 ? '' : 's');
   });
+  const years = getEbookYears();
+  document.querySelectorAll('#adminYearList .admin-option-row').forEach((row, index) => {
+    const name = years[index];
+    const countEl = row.querySelector('.admin-option-count');
+    if (!name || !countEl) return;
+    const count = ebookCollectionCount('year', name);
+    countEl.textContent = count + ' PDF' + (count === 1 ? '' : 's');
+  });
 }
 
 async function renderDriveFolders() {
@@ -2219,6 +2281,7 @@ async function renderDriveFolders() {
           const defaultSubject = ebookFallback('subject');
           const defaultCategory = ebookFallback('exam');
           const defaultLanguage = ebookFallback('language');
+          const defaultYear = ebookFallback('year');
           html += '<div class="drive-folder-import">';
           html += '<div class="admin-import-list">';
           pdfs.forEach(f => {
@@ -2228,10 +2291,12 @@ async function renderDriveFolders() {
             const rowSubject = existing ? ebookSubject(existing) : defaultSubject;
             const rowCategory = existing ? ebookCategory(existing) : defaultCategory;
             const rowLanguage = existing ? ebookLanguage(existing) : defaultLanguage;
+            const rowYear = existing ? ebookYear(existing) : defaultYear;
             const rowKindOptions = ebookKindOptionsHtml(rowKind);
             const rowSubjectOptions = ebookSelectOptionsHtml(getEbookSubjects(), rowSubject);
             const rowExamOptions = ebookSelectOptionsHtml(getEbookExams(), rowCategory);
             const rowLanguageOptions = ebookSelectOptionsHtml(getEbookLanguages(), rowLanguage);
+            const rowYearOptions = ebookSelectOptionsHtml(getEbookYears(), rowYear);
             html += '<div class="admin-import-row' + (existing ? ' admin-import-row-existing' : '') + '" data-id="' + esc(f.id) + '" data-existing-id="' + (existing ? esc(String(existing.id)) : '') + '">';
             const checkTitle = existing ? 'Untick to remove this item from the library' : 'Tick to select this PDF';
             html += '<div class="admin-import-source"><label><input type="checkbox" class="folder-pdf-check" data-id="' + esc(f.id) + '" title="' + checkTitle + '" aria-label="' + checkTitle + '"' + (existing ? ' checked' : '') + '> <span class="folder-pdf-source-name">' + esc(f.name) + '</span>' + (existing ? '<small>(added)</small>' : '') + '</label></div>';
@@ -2240,6 +2305,7 @@ async function renderDriveFolders() {
             html += '<select class="folder-pdf-subject">' + rowSubjectOptions + '</select>';
             html += '<select class="folder-pdf-category">' + rowExamOptions + '</select>';
             html += '<select class="folder-pdf-language">' + rowLanguageOptions + '</select>';
+            html += '<select class="folder-pdf-year">' + rowYearOptions + '</select>';
             html += '</div>';
           });
           html += '</div><div class="admin-import-footer"><button class="btn-primary" onclick="addSelectedFromFolder(this)"><i class="fas fa-plus"></i> Add Selected</button></div></div>';
@@ -2316,6 +2382,7 @@ function updateDriveImportRow(row) {
   const subjectSelect = row.querySelector('.folder-pdf-subject');
   const categorySelect = row.querySelector('.folder-pdf-category');
   const languageSelect = row.querySelector('.folder-pdf-language');
+  const yearSelect = row.querySelector('.folder-pdf-year');
   if (nameInput) {
     const value = nameInput.value.trim();
     if (!value) {
@@ -2329,6 +2396,7 @@ function updateDriveImportRow(row) {
   if (subjectSelect) ebook.subject = subjectSelect.value;
   if (categorySelect) ebook.category = categorySelect.value;
   if (languageSelect) ebook.language = languageSelect.value;
+  if (yearSelect) ebook.year = yearSelect.value;
   return true;
 }
 
@@ -2357,12 +2425,13 @@ async function addSelectedFromFolder(button) {
     const subject = row.querySelector('.folder-pdf-subject')?.value || ebookFallback('subject');
     const category = row.querySelector('.folder-pdf-category')?.value || ebookFallback('exam');
     const language = row.querySelector('.folder-pdf-language')?.value || ebookFallback('language');
+    const year = row.querySelector('.folder-pdf-year')?.value || ebookFallback('year');
     if (!name) {
       alert('Enter a name for every selected PDF.');
       if (nameInput) nameInput.focus();
       return;
     }
-    plans.push({ id, name, url: 'https://drive.google.com/uc?export=download&id=' + id, kind, subject, category, language });
+    plans.push({ id, name, url: 'https://drive.google.com/uc?export=download&id=' + id, kind, subject, category, language, year });
   }
 
   plans.forEach((plan, index) => {
@@ -2375,6 +2444,7 @@ async function addSelectedFromFolder(button) {
       subject: plan.subject,
       category: plan.category,
       language: plan.language,
+      year: plan.year,
       pages: '',
       size: '',
       cover: '',
@@ -2438,6 +2508,7 @@ async function addEbookFile() {
     subject: document.getElementById('ebookSubject')?.value || ebookFallback('subject'),
     category: document.getElementById('ebookCategory')?.value || 'Others',
     language: document.getElementById('ebookLanguage')?.value || 'English',
+    year: document.getElementById('ebookYear')?.value || ebookFallback('year'),
     pages: parseInt(document.getElementById('ebookPages')?.value, 10) || '',
     size: fileSize,
     cover: (document.getElementById('ebookCover')?.value || '').trim(),
@@ -2483,6 +2554,7 @@ function renderUploadedPdfRows() {
       '<select class="uploaded-pdf-subject" aria-label="Subject">' + ebookSelectOptionsHtml(getEbookSubjects(), ebookSubject(ebook)) + '</select>' +
       '<select class="uploaded-pdf-category" aria-label="Exam">' + ebookSelectOptionsHtml(getEbookExams(), ebookCategory(ebook)) + '</select>' +
       '<select class="uploaded-pdf-language" aria-label="Language">' + ebookSelectOptionsHtml(getEbookLanguages(), ebookLanguage(ebook)) + '</select>' +
+      '<select class="uploaded-pdf-year" aria-label="Year">' + ebookSelectOptionsHtml(getEbookYears(), ebookYear(ebook)) + '</select>' +
       '<div class="admin-pdf-actions">' +
         '<button type="button" class="act-btn" onclick="openUploadedPdf(this)" title="View PDF" aria-label="View PDF"><i class="fas fa-eye"></i></button>' +
         '<button type="button" class="act-btn edit" onclick="renameUploadedPdf(this)" title="Edit name" aria-label="Edit name"><i class="fas fa-pen"></i></button>' +
@@ -2524,6 +2596,7 @@ async function updateUploadedPdfRow(row) {
   ebook.subject = row.querySelector('.uploaded-pdf-subject')?.value || ebookFallback('subject');
   ebook.category = row.querySelector('.uploaded-pdf-category')?.value || ebookFallback('exam');
   ebook.language = row.querySelector('.uploaded-pdf-language')?.value || ebookFallback('language');
+  ebook.year = row.querySelector('.uploaded-pdf-year')?.value || ebookFallback('year');
   await saveData();
   const meta = row.querySelector('.admin-pdf-meta');
   if (meta) meta.textContent = [ebookKindLabel(ebook.kind), ebookSizeText(ebook), ebook.uploaded ? 'Added ' + ebook.uploaded : ''].filter(Boolean).join(' · ');
@@ -2550,7 +2623,7 @@ function renderEbookList(showDelete, containerId) {
     return;
   }
   container.innerHTML = data.ebooks.map((e, i) => {
-    const meta = [ebookKindLabel(ebookKind(e)), ebookSubject(e), ebookCategory(e), ebookLanguage(e), ebookPagesText(e), ebookSizeText(e)].filter(Boolean).join(' · ');
+    const meta = [ebookKindLabel(ebookKind(e)), ebookSubject(e), ebookCategory(e), ebookLanguage(e), ebookYear(e), ebookPagesText(e), ebookSizeText(e)].filter(Boolean).join(' · ');
     const thumbnail = e.cover
       ? '<img class="ebook-admin-cover" src="' + esc(e.cover) + '" alt="">'
       : '<div class="ebook-admin-cover ebook-admin-cover-fallback"><i class="fas fa-file-pdf"></i></div>';
@@ -5709,13 +5782,13 @@ async function init() {
       return;
     }
     const pdfRow = event.target.closest('.admin-pdf-row');
-    if (pdfRow && event.target.matches('.uploaded-pdf-kind, .uploaded-pdf-subject, .uploaded-pdf-category, .uploaded-pdf-language')) {
+    if (pdfRow && event.target.matches('.uploaded-pdf-kind, .uploaded-pdf-subject, .uploaded-pdf-category, .uploaded-pdf-language, .uploaded-pdf-year')) {
       updateUploadedPdfRow(pdfRow);
       return;
     }
     const row = event.target.closest('.admin-import-row');
     if (!row || !row.dataset.existingId) return;
-    if (event.target.matches('.folder-pdf-name, .folder-pdf-kind, .folder-pdf-subject, .folder-pdf-category, .folder-pdf-language')) {
+    if (event.target.matches('.folder-pdf-name, .folder-pdf-kind, .folder-pdf-subject, .folder-pdf-category, .folder-pdf-language, .folder-pdf-year')) {
       saveDriveImportRow(row);
     }
   });
