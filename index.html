@@ -11,7 +11,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-<link rel="stylesheet" href="style.css?v=51">
+<link rel="stylesheet" href="style.css?v=52">
 </head>
 <body>
 
@@ -30,6 +30,7 @@
       <a class="nav-item" data-page="mocks" title="Mock Tests"><i class="fas fa-stopwatch"></i><span class="nav-item-text">Mock Tests</span></a>
       <a class="nav-item" data-page="topics" title="Topic Tests"><i class="fas fa-list-check"></i><span class="nav-item-text">Topic Tests</span></a>
       <a class="nav-item" data-page="ebook" title="E-Book"><i class="fas fa-book-open"></i><span class="nav-item-text">E-Book</span></a>
+      <a class="nav-item" data-page="notes" title="Notes"><i class="fas fa-file-lines"></i><span class="nav-item-text">Notes</span></a>
       <a class="nav-item" data-page="admin" title="Admin"><i class="fas fa-sliders"></i><span class="nav-item-text">Admin</span></a>
     </nav>
     <div class="sidebar-card">
@@ -149,6 +150,11 @@
           <button class="quick-card" onclick="switchPage('ebook')">
             <span class="quick-icon tone-rose"><i class="fas fa-book-open"></i></span>
             <span class="quick-body"><strong>E-Book Library</strong><small>Notes and PDFs, ready to open</small></span>
+            <i class="fas fa-arrow-up-right-from-square quick-arrow"></i>
+          </button>
+          <button class="quick-card" onclick="switchPage('notes')">
+            <span class="quick-icon tone-indigo"><i class="fas fa-file-lines"></i></span>
+            <span class="quick-body"><strong>Notes</strong><small>Word notes by subject and topic</small></span>
             <i class="fas fa-arrow-up-right-from-square quick-arrow"></i>
           </button>
         </div>
@@ -493,6 +499,16 @@
         <div id="ebookList"></div>
       </section>
 
+      <!-- ===================== NOTES ===================== -->
+      <section id="page-notes" class="page">
+        <div class="page-head">
+          <span class="section-kicker">Word notes library</span>
+          <h1>Notes</h1>
+          <p>Word files arranged by category and subcategory. Open or download the note you need.</p>
+        </div>
+        <div id="notesList"></div>
+      </section>
+
       <!-- E-Book preview modal -->
       <div class="ebook-modal hidden" id="ebookModal" role="dialog" aria-modal="true" aria-labelledby="ebookModalTitle">
         <div class="ebook-modal-panel">
@@ -544,6 +560,7 @@
           <button class="admin-tab" data-admin="questions">Questions</button>
           <button class="admin-tab" data-admin="builder">Test Builder</button>
           <button class="admin-tab" data-admin="ebook">E-Book</button>
+          <button class="admin-tab" data-admin="notes">Notes</button>
         </div>
         <div id="adminContent"></div>
         <div id="adminBuilderPane" class="hidden">
@@ -611,7 +628,7 @@
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
-<script src="supabase-config.js?v=51"></script>
-<script src="script.js?v=51"></script>
+<script src="supabase-config.js?v=52"></script>
+<script src="script.js?v=52"></script>
 </body>
 </html>

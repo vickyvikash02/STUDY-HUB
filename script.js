@@ -5,7 +5,7 @@ const DEFAULT_EBOOK_EXAMS = ['SSC', 'Railways', 'UPPBPB', 'IB', 'RPF', 'Others']
 const DEFAULT_EBOOK_LANGUAGES = ['English', 'Hindi'];
 const DEFAULT_EBOOK_SUBJECTS = ['Maths', 'Reasoning', 'English', 'General Awareness', 'Current Affairs', 'Computer', 'Others'];
 
-let data = { categories: {}, ebooks: [], driveFolders: [], exams: DEFAULT_EBOOK_EXAMS.slice(), languages: DEFAULT_EBOOK_LANGUAGES.slice(), subjects: DEFAULT_EBOOK_SUBJECTS.slice() };
+let data = { categories: {}, ebooks: [], notes: [], driveFolders: [], exams: DEFAULT_EBOOK_EXAMS.slice(), languages: DEFAULT_EBOOK_LANGUAGES.slice(), subjects: DEFAULT_EBOOK_SUBJECTS.slice() };
 let mockTests = [];
 let topicTests = [];
 let qidCounter = 0;
@@ -17,6 +17,7 @@ function cloneState() {
   return {
     categories: data.categories,
     ebooks: data.ebooks,
+    notes: data.notes || [],
     driveFolders: data.driveFolders || [],
     exams: data.exams || DEFAULT_EBOOK_EXAMS,
     languages: data.languages || DEFAULT_EBOOK_LANGUAGES,
@@ -31,6 +32,7 @@ function applyState(d) {
   data = {
     categories: d.categories || {},
     ebooks: d.ebooks || [],
+    notes: Array.isArray(d.notes) ? d.notes : [],
     driveFolders: d.driveFolders || [],
     exams: normalizeNameList(d.exams, DEFAULT_EBOOK_EXAMS),
     languages: normalizeNameList(d.languages, DEFAULT_EBOOK_LANGUAGES),
@@ -80,6 +82,7 @@ async function loadData() {
   }
   if (!data.categories) data.categories = {};
   if (!Array.isArray(data.ebooks)) data.ebooks = [];
+  if (!Array.isArray(data.notes)) data.notes = [];
   if (!Array.isArray(mockTests)) mockTests = [];
   if (!Array.isArray(topicTests)) topicTests = [];
   data.exams = normalizeNameList(data.exams, DEFAULT_EBOOK_EXAMS);
@@ -387,6 +390,7 @@ function refreshAllViews() {
   renderDashboard();
   updateStats();
   renderEbook();
+  renderNotes();
   const activeTab = document.querySelector('.admin-tab.active');
   if (activeTab && activeTab.dataset.admin !== 'builder') renderAdmin();
 }
@@ -434,7 +438,7 @@ function switchPage(page) {
   document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
   document.getElementById('page-' + page).classList.add('active');
   document.querySelectorAll('.nav-item').forEach(n => n.classList.toggle('active', n.dataset.page === page));
-  const titles = { dashboard: 'Dashboard', questions: 'Question Bank', mocks: 'Mock Tests', topics: 'Topic Tests', ebook: 'E-Book', admin: 'Admin' };
+  const titles = { dashboard: 'Dashboard', questions: 'Question Bank', mocks: 'Mock Tests', topics: 'Topic Tests', ebook: 'E-Book', notes: 'Notes', admin: 'Admin' };
   document.getElementById('pageTitle').textContent = titles[page] || 'Dashboard';
   document.getElementById('statsBadge').textContent = countQuestions() + ' questions';
   if (page === 'questions' && !_qbContext) renderQBTopics();
@@ -442,6 +446,7 @@ function switchPage(page) {
   if (page === 'mocks') renderMockList();
   if (page === 'topics') renderTopicTests();
   if (page === 'ebook') renderEbook();
+  if (page === 'notes') renderNotes();
   if (page === 'admin') renderAdmin();
   document.getElementById('sidebar').classList.remove('open');
 }
@@ -1746,6 +1751,327 @@ function closeEbookModal() {
   document.body.classList.remove('modal-open');
 }
 
+// ======================== NOTES ========================
+let _notesSearch = '';
+
+function noteList() {
+  return Array.isArray(data.notes) ? data.notes : [];
+}
+
+function noteFileName(note) {
+  const raw = String((note && (note.fileName || note.name)) || 'notes.docx');
+  return /\.docx?$/i.test(raw) ? raw : raw + '.docx';
+}
+
+function noteLocation(note) {
+  const catId = String((note && note.catId) || '');
+  const subId = String((note && note.subId) || '');
+  const cat = data.categories[catId];
+  const sub = cat && cat.subcategories ? cat.subcategories[subId] : null;
+  return {
+    catId: cat ? catId : '__missing__',
+    catName: cat ? cat.name : 'Other',
+    subId: sub ? subId : '__missing__',
+    subName: sub ? sub.name : 'Other'
+  };
+}
+
+function noteMatchesSearch(note, search) {
+  if (!search) return true;
+  const loc = noteLocation(note);
+  return [note.name, note.fileName, loc.catName, loc.subName]
+    .join(' ').toLowerCase().includes(search);
+}
+
+function noteCardHTML(note) {
+  const id = Number(note.id) || 0;
+  const loc = noteLocation(note);
+  const meta = [
+    note.size ? String(note.size) : '',
+    note.uploaded ? 'Added ' + note.uploaded : ''
+  ].filter(Boolean).join(' · ');
+  let html = '<article class="note-card">';
+  html += '<div class="note-icon"><i class="fas fa-file-word"></i></div>';
+  html += '<div class="note-body">';
+  html += '<div class="note-crumb">' + esc(loc.catName) + ' › ' + esc(loc.subName) + '</div>';
+  html += '<h3>' + esc(note.name || noteFileName(note)) + '</h3>';
+  html += '<div class="note-meta">' + esc(meta || 'Word document') + '</div>';
+  html += '<div class="note-actions">';
+  html += '<button type="button" class="note-btn primary" onclick="openNoteFile(' + id + ', false)"><i class="fas fa-up-right-from-square"></i> Open</button>';
+  html += '<button type="button" class="note-btn" onclick="openNoteFile(' + id + ', true)"><i class="fas fa-download"></i> Download</button>';
+  html += '</div></div></article>';
+  return html;
+}
+
+function renderNotes() {
+  const container = document.getElementById('notesList');
+  if (!container) return;
+  const visible = noteList().filter(note => noteMatchesSearch(note, _notesSearch.trim().toLowerCase()));
+  let html = '<div class="notes-library">';
+  html += '<div class="notes-toolbar"><input type="text" id="notesSearch" class="notes-search" placeholder="Search notes..." value="' + esc(_notesSearch) + '" oninput="filterNotes(this.value)">';
+  html += '<span class="notes-count">' + visible.length + ' note' + (visible.length === 1 ? '' : 's') + '</span></div>';
+
+  if (!noteList().length) {
+    html += '<div class="empty-state"><i class="fas fa-file-lines"></i><p>No notes uploaded yet.</p><small>Admin can add Word files in Admin → Notes.</small></div></div>';
+    container.innerHTML = html;
+    return;
+  }
+  if (!visible.length) {
+    html += '<div class="ebook-empty-filter"><i class="fas fa-magnifying-glass"></i><p>No notes match your search.</p></div></div>';
+    container.innerHTML = html;
+    return;
+  }
+
+  sortedKeys(data.categories).forEach(catId => {
+    const cat = data.categories[catId];
+    const catNotes = visible.filter(note => String(note.catId) === String(catId));
+    if (!catNotes.length) return;
+    html += '<section class="notes-group"><div class="notes-group-head"><span class="notes-group-icon">' +
+      (cat.iconImage ? '<img src="' + imgUrl(cat.iconImage) + '" alt="">' : esc(cat.icon || '📂')) +
+      '</span><strong>' + esc(cat.name) + '</strong><span class="notes-group-count">' + catNotes.length + ' note' + (catNotes.length === 1 ? '' : 's') + '</span></div>';
+    sortedKeys(cat.subcategories || {}).forEach(subId => {
+      const sub = cat.subcategories[subId];
+      const subNotes = catNotes.filter(note => String(note.subId) === String(subId));
+      if (!subNotes.length) return;
+      html += '<div class="notes-subgroup-head">' + esc(sub.name) + ' <small>' + subNotes.length + '</small></div>';
+      html += '<div class="notes-grid">';
+      subNotes.forEach(note => { html += noteCardHTML(note); });
+      html += '</div>';
+    });
+    const other = catNotes.filter(note => !cat.subcategories || !cat.subcategories[note.subId]);
+    if (other.length) {
+      html += '<div class="notes-subgroup-head">Other <small>' + other.length + '</small></div><div class="notes-grid">';
+      other.forEach(note => { html += noteCardHTML(note); });
+      html += '</div>';
+    }
+    html += '</section>';
+  });
+
+  const missing = visible.filter(note => !data.categories[note.catId]);
+  if (missing.length) {
+    html += '<section class="notes-group"><div class="notes-group-head"><span class="notes-group-icon">📄</span><strong>Other</strong><span class="notes-group-count">' + missing.length + ' note' + (missing.length === 1 ? '' : 's') + '</span></div><div class="notes-grid">';
+    missing.forEach(note => { html += noteCardHTML(note); });
+    html += '</div></section>';
+  }
+  html += '</div>';
+  container.innerHTML = html;
+}
+
+function filterNotes(value) {
+  _notesSearch = value || '';
+  renderNotes();
+  const input = document.getElementById('notesSearch');
+  if (input) {
+    input.focus();
+    try { input.setSelectionRange(input.value.length, input.value.length); } catch (e) {}
+  }
+}
+
+function getNoteById(id) {
+  return noteList().find(note => String(note.id) === String(id));
+}
+
+function openNoteFile(id, download) {
+  const note = getNoteById(id);
+  if (!note || !note.url) { alert('This note file is not available.'); return; }
+  const url = dataUrlToBlobUrl(note.url);
+  if (download) {
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = noteFileName(note);
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+  } else {
+    window.open(url, '_blank', 'noopener');
+  }
+}
+
+function noteCategoryOptions(selected) {
+  let html = '<option value="">Category</option>';
+  sortedKeys(data.categories).forEach(id => {
+    html += '<option value="' + esc(id) + '"' + (String(id) === String(selected) ? ' selected' : '') + '>' + esc(data.categories[id].name) + '</option>';
+  });
+  return html;
+}
+
+function noteSubcategoryOptions(catId, selected) {
+  let html = '<option value="">Subcategory</option>';
+  const cat = data.categories[catId];
+  if (cat) {
+    sortedKeys(cat.subcategories || {}).forEach(id => {
+      html += '<option value="' + esc(id) + '"' + (String(id) === String(selected) ? ' selected' : '') + '>' + esc(cat.subcategories[id].name) + '</option>';
+    });
+  }
+  return html;
+}
+
+function populateNoteSubSelect(catId, selected) {
+  const sel = document.getElementById('noteSub');
+  if (sel) sel.innerHTML = noteSubcategoryOptions(catId, selected || '');
+}
+
+const MAX_NOTE_DOCX_BYTES = sb ? 25 * 1024 * 1024 : 3 * 1024 * 1024;
+
+function handleNoteFileSelected() {
+  const file = this.files && this.files[0];
+  if (!file) return;
+  const nameInput = document.getElementById('noteName');
+  if (nameInput && !nameInput.value.trim()) {
+    nameInput.value = String(file.name || '').replace(/\.docx?$/i, '').trim();
+  }
+}
+
+async function addNoteFile() {
+  const nameInput = document.getElementById('noteName');
+  const fileInput = document.getElementById('noteFile');
+  const catSel = document.getElementById('noteCat');
+  const subSel = document.getElementById('noteSub');
+  const name = nameInput ? nameInput.value.trim() : '';
+  const file = fileInput && fileInput.files ? fileInput.files[0] : null;
+  const catId = catSel ? catSel.value : '';
+  const subId = subSel ? subSel.value : '';
+
+  if (!name) { alert('Enter a note name.'); return; }
+  if (!file) { alert('Choose a Word (.docx) file to upload.'); return; }
+  if (!/\.docx$/i.test(file.name)) { alert('Please choose a .docx Word document.'); return; }
+  if (file.size > MAX_NOTE_DOCX_BYTES) {
+    alert('This Word file is too large. Maximum size: ' + formatFileSize(MAX_NOTE_DOCX_BYTES) + '.');
+    return;
+  }
+  const cat = data.categories[catId];
+  const sub = cat && cat.subcategories ? cat.subcategories[subId] : null;
+  if (!cat || !sub) { alert('Select a valid Category and Subcategory.'); return; }
+
+  let url;
+  try {
+    url = await uploadFile(file, 'notes');
+  } catch (e) {
+    alert('Could not upload this Word file. Please try again.');
+    return;
+  }
+  const note = {
+    id: genId(),
+    name,
+    catId,
+    subId,
+    url,
+    fileName: file.name,
+    size: formatFileSize(file.size),
+    uploaded: new Date().toLocaleDateString()
+  };
+  data.notes.push(note);
+  const saved = await saveData();
+  if (!saved) {
+    data.notes = data.notes.filter(n => n !== note);
+    await deleteUploadedFile(url);
+    alert('Could not save this note. Please try again.');
+    return;
+  }
+  if (fileInput) fileInput.value = '';
+  if (nameInput) nameInput.value = '';
+  renderNotes();
+  renderAdmin();
+  alert('"' + name + '" uploaded under ' + cat.name + ' › ' + sub.name + '.');
+}
+
+function renderUploadedNoteRows() {
+  const notes = noteList();
+  if (!notes.length) return '<p class="admin-pdf-empty">No Word notes uploaded yet.</p>';
+  return notes.map(note => {
+    const loc = noteLocation(note);
+    const id = Number(note.id) || 0;
+    let html = '<div class="admin-note-row" data-note-id="' + id + '">';
+    html += '<div class="admin-note-info"><span class="admin-pdf-icon"><i class="fas fa-file-word"></i></span><div class="admin-pdf-text"><strong>' + esc(note.name || '') + '</strong><small>' + esc(loc.catName + ' › ' + loc.subName) + (note.size ? ' · ' + esc(note.size) : '') + '</small></div></div>';
+    html += '<select class="note-row-cat" aria-label="Category">' + noteCategoryOptions(note.catId) + '</select>';
+    html += '<select class="note-row-sub" aria-label="Subcategory">' + noteSubcategoryOptions(note.catId, note.subId) + '</select>';
+    html += '<div class="admin-pdf-actions">';
+    html += '<button type="button" class="act-btn" title="Open" onclick="openNoteFile(' + id + ', false)"><i class="fas fa-up-right-from-square"></i></button>';
+    html += '<button type="button" class="act-btn" title="Download" onclick="openNoteFile(' + id + ', true)"><i class="fas fa-download"></i></button>';
+    html += '<button type="button" class="act-btn edit" title="Rename" onclick="renameUploadedNote(' + id + ')"><i class="fas fa-pen"></i></button>';
+    html += '<button type="button" class="act-btn del" title="Delete" onclick="deleteUploadedNote(' + id + ')"><i class="fas fa-trash"></i></button>';
+    html += '</div></div>';
+    return html;
+  }).join('');
+}
+
+function renderAdminNotes(container) {
+  let html = '<div class="admin-section"><div class="admin-section-head"><div><h3>Add Word Note</h3><p>Upload a .docx file and choose where it appears on the public Notes page.</p></div></div>';
+  html += '<div class="admin-row" style="flex-wrap:wrap;gap:8px;">';
+  html += '<input type="text" id="noteName" placeholder="Note name" style="flex:2;min-width:200px;">';
+  html += '<input type="file" id="noteFile" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" style="flex:2;min-width:220px;">';
+  html += '</div><div class="admin-row" style="flex-wrap:wrap;gap:8px;">';
+  html += '<select id="noteCat" style="flex:1;min-width:150px;">' + noteCategoryOptions('') + '</select>';
+  html += '<select id="noteSub" style="flex:1;min-width:150px;"><option value="">Subcategory</option></select>';
+  html += '<button class="btn-secondary" id="noteAddBtn"><i class="fas fa-upload"></i> Upload Note</button>';
+  html += '</div></div>';
+  html += '<div class="admin-section"><h3>Uploaded Word Notes</h3><div class="admin-note-list">' + renderUploadedNoteRows() + '</div></div>';
+  container.innerHTML = html;
+
+  document.getElementById('noteAddBtn').addEventListener('click', addNoteFile);
+  const fileInput = document.getElementById('noteFile');
+  if (fileInput) fileInput.addEventListener('change', handleNoteFileSelected);
+  const catSel = document.getElementById('noteCat');
+  if (catSel) catSel.addEventListener('change', function () { populateNoteSubSelect(this.value, ''); });
+}
+
+async function updateUploadedNoteRow(row, changedEl) {
+  const id = Number(row.dataset.noteId);
+  const note = noteList().find(n => n.id === id);
+  if (!note) return;
+  const catSel = row.querySelector('.note-row-cat');
+  const subSel = row.querySelector('.note-row-sub');
+  if (!catSel || !subSel) return;
+  const catId = catSel.value;
+  if (changedEl === catSel) {
+    subSel.innerHTML = noteSubcategoryOptions(catId, '');
+    const first = subSel.querySelector('option[value]:not([value=""])');
+    if (first) subSel.value = first.value;
+  }
+  const subId = subSel.value;
+  const cat = data.categories[catId];
+  const sub = cat && cat.subcategories ? cat.subcategories[subId] : null;
+  if (!cat || !sub) { alert('Select a valid Category and Subcategory.'); renderAdmin(); return; }
+  note.catId = catId;
+  note.subId = subId;
+  const saved = await saveData();
+  if (!saved) { alert('Could not save this change. Please try again.'); return; }
+  const info = row.querySelector('.admin-pdf-text small');
+  if (info) info.textContent = cat.name + ' › ' + sub.name + (note.size ? ' · ' + note.size : '');
+  renderNotes();
+}
+
+async function renameUploadedNote(id) {
+  const note = getNoteById(id);
+  if (!note) return;
+  const next = prompt('Rename note:', note.name || '');
+  if (next === null) return;
+  const name = String(next).trim();
+  if (!name) { alert('Enter a note name.'); return; }
+  note.name = name;
+  const saved = await saveData();
+  if (!saved) alert('Could not save this change.');
+  renderNotes();
+  renderAdmin();
+}
+
+async function deleteUploadedNote(id) {
+  const note = getNoteById(id);
+  if (!note) return;
+  if (!confirm('Delete note "' + (note.name || 'this note') + '"?')) return;
+  data.notes = data.notes.filter(n => n !== note);
+  const saved = await saveData();
+  if (!saved) {
+    data.notes.push(note);
+    alert('Could not delete this note. Please try again.');
+    renderAdmin();
+    return;
+  }
+  await deleteUploadedFile(note.url);
+  renderNotes();
+  renderAdmin();
+}
+
 function renderAdminEbook(container) {
   const apiKey = localStorage.getItem('gdrive_api_key') || '';
   let html = '<div class="admin-section"><div class="admin-section-head"><div><h3>Subjects, Exams &amp; Languages</h3><p>Control the filters and subject groups shown in the public E-Book library.</p></div></div>';
@@ -2413,6 +2739,7 @@ function renderAdmin() {
   else if (tab === 'types') renderAdminTopics(container);
   else if (tab === 'questions') renderAdminQuestions(container);
   else if (tab === 'ebook') renderAdminEbook(container);
+  else if (tab === 'notes') renderAdminNotes(container);
 }
 
 function renderAdminCategories(container) {
@@ -5374,6 +5701,11 @@ async function init() {
       removeAddedDriveEbook(toggleRow).then(removed => {
         if (removed === false) toggle.checked = true;
       });
+      return;
+    }
+    const noteRow = event.target.closest('.admin-note-row');
+    if (noteRow && event.target.matches('.note-row-cat, .note-row-sub')) {
+      updateUploadedNoteRow(noteRow, event.target);
       return;
     }
     const pdfRow = event.target.closest('.admin-pdf-row');
